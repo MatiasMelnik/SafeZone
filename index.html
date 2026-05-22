@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SafeZone - Prototipo Unificado (Firebase)</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            background-color: #0F172A;
+            color: #F8FAFC;
+            font-family: system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            touch-action: none; /* Evita zoom o scroll raro al usar 4 dedos en el celu */
+        }
+
+        h1 { color: #38BDF8; margin-bottom: 5px; font-size: 28px; }
+        .description { color: #94A3B8; margin-bottom: 25px; font-size: 14px; text-align: center; }
+
+        .dashboard {
+            display: flex;
+            gap: 25px;
+            width: 100%;
+            max-width: 1100px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .panel {
+            background-color: #1E293B;
+            border: 2px solid #334155;
+            border-radius: 20px;
+            flex: 1;
+            min-width: 320px;
+            max-width: 500px;
+            height: 580px;
+            padding: 25px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            transition: background-color 0.4s, border-color 0.4s;
+        }
+
+        .panel-title {
+            font-size: 16px;
+            font-weight: 700;
+            color: #94A3B8;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            border-bottom: 1px solid #334155;
+            width: 100%;
+            text-align: center;
+            padding-bottom: 12px;
+            margin-bottom: 25px;
+        }
+
+        /* --- ESTILOS VISTA EMISOR --- */
+        .emergency-btn {
+            background-color: #EF4444;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 150px;
+            height: 150px;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(239, 68, 68, 0.4);
+            transition: transform 0.1s;
+            margin-top: 20px;
+        }
+        .emergency-btn:active { transform: scale(0.95); }
+
+        .touch-zone {
+            flex-grow: 1;
+            width: 100%;
+            border: 2px dashed #475569;
+            border-radius: 12px;
+            margin-top: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            color: #64748B;
+            font-weight: bold;
+            background-color: rgba(15, 23, 42, 0.2);
+        }
+
+        .alert-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-color: #991B1B;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+            z-index: 10;
+        }
+
+        /* --- ESTILOS VISTA RECEPTOR --- */
+        .waiting-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 70%;
+            color: #64748B;
+        }
+
+        .alarm-state {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 70%;
+            width: 100%;
+            border-radius: 12px;
+            padding: 20px;
+        }
+
+        .ip-box {
+            background-color: rgba(0, 0, 0, 0.4);
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-family: monospace;
+            font-size: 20px;
+            color: #38BDF8;
+            margin-top: 20px;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.5);
+        }
+
+        .btn-cancel {
+            margin-top: 30px; background: white; color: black; border: none; 
+            padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold;
+        }
+
+        /* --- ESTADOS DINÁMICOS EN RECEPTOR --- */
+        .panel.danger-mode {
+            background-color: #7F1D1D;
+            border-color: #EF4444;
+        }
+        .panel.danger-mode .panel-title {
+            color: #FCA5A5;
+            border-bottom-color: #B91C1C;
+        }
+    </style>
+
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+</head>
+<body>
+
+    <h1>SafeZone Hub</h1>
+    <p class="description">Prototipo Integrado en Tiempo Real (Prueba de Concepto)</p>
+
+    <div class="dashboard">
+
+        <div class="panel" id="panel-emisor">
+            <div class="panel-title">📱 Dispositivo Emisor (Víctima)</div>
+            
+            <button class="emergency-btn" id="btn-power-trigger">
+                Simular Botón<br>(4 Clics rápidos)
+            </button>
+
+            <div class="touch-zone" id="touch-multitouch-zone">
+                ZONA MULTITÁCTIL<br>Apoyá 4 dedos acá por 2s
+            </div>
+
+            <div class="alert-overlay" id="emisor-overlay">
+                <h2 style="font-size: 24px; margin: 0 0 10px 0;">🚨 ALERTA ACTIVA</h2>
+                <p style="color: #FCA5A5; font-size: 14px;">Datos de red enviados a Firebase.</p>
+                <button class="btn-cancel" onclick="cancelarSistema()">Desactivar</button>
+            </div>
+        </div>
+
+        <div class="panel" id="panel-receptor">
+            <div class="panel-title">🛡️ Central de Confianza (Protector)</div>
+            
+            <div class="waiting-state" id="receptor-waiting">
+                <span style="font-size: 40px; display: block; margin-bottom: 10px;">🔒</span>
+                <p style="margin: 0; font-weight: bold;">Canal Seguro Protegido</p>
+                <p style="margin: 5px 0 0 0; font-size: 14px;">Monitoreando actividad del Emisor...</p>
+            </div>
+
+            <div class="alarm-state" id="receptor-alarm">
+                <h2 style="color: white; margin: 0; font-size: 26px;">⚠️ ALERTA ENTRANTE</h2>
+                <p style="margin: 10px 0 0 0; text-align: center; color: #FEE2E2;">Se ha detectado una señal de auxilio. IP del emisor obtenida:</p>
+                <div class="ip-box" id="display-shared-ip">0.0.0.0</div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // Credenciales reales vinculadas a tu proyecto safezone-9afe4
+        const firebaseConfig = {
+            apiKey: "AIzaSyBzFo4tAspET175kUceKjR8d9-4WeHzUi8",
+            authDomain: "safezone-9afe4.firebaseapp.com",
+            databaseURL: "https://safezone-9afe4-default-rtdb.firebaseio.com",
+            projectId: "safezone-9afe4",
+            storageBucket: "safezone-9afe4.firebasestorage.app",
+            messagingSenderId: "366054781732",
+            appId: "1:366054781732:web:a3fe42d60d90130732b9b1"
+        };
+        
+        // Inicialización
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        let clickCount = 0;
+        let clickTimer, touchTimer;
+
+        const emisorOverlay = document.getElementById('emisor-overlay');
+        const touchArea = document.getElementById('touch-multitouch-zone');
+
+        // 1. Simulación botón de encendido (4 clics)
+        document.getElementById('btn-power-trigger').addEventListener('click', () => {
+            clickCount++;
+            clearTimeout(clickTimer);
+            clickTimer = setTimeout(() => { clickCount = 0; }, 1500);
+
+            if (clickCount === 4) {
+                dispararAlertaFirebase();
+                clickCount = 0;
+            }
+        });
+
+        // 2. Control multitáctil de 4 dedos (Sugerencia de Julio: mantener 2 segundos)
+        touchArea.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 4) {
+                touchArea.style.backgroundColor = "rgba(56, 189, 248, 0.2)";
+                touchArea.innerText = "¡MANTENÉ EL CONTACTO!";
+                touchTimer = setTimeout(() => {
+                    dispararAlertaFirebase();
+                }, 2000); 
+            }
+        });
+
+        touchArea.addEventListener('touchend', () => {
+            clearTimeout(touchTimer);
+            touchArea.style.backgroundColor = "rgba(15, 23, 42, 0.2)";
+            touchArea.innerText = "ZONA MULTITÁCTIL\nApoyá 4 dedos acá por 2s";
+        });
+
+        // 3. Envío de datos a Firebase
+        function dispararAlertaFirebase() {
+            emisorOverlay.style.display = 'flex';
+
+            fetch('https://api.ipify.org?format=json')
+                .then(res => res.json())
+                .then(data => {
+                    database.ref('sistema_alerta').set({
+                        estado: "PELIGRO",
+                        ip_dispositivo: data.ip
+                    });
+                })
+                .catch(() => {
+                    database.ref('sistema_alerta').set({
+                        estado: "PELIGRO",
+                        ip_dispositivo: "192.168.1.105 (Modo Local)"
+                    });
+                });
+        }
+
+        function cancelarSistema() {
+            emisorOverlay.style.display = 'none';
+            database.ref('sistema_alerta').set({
+                estado: "NORMAL",
+                ip_dispositivo: ""
+            });
+        }
+
+        // 4. Recepción de datos en tiempo real
+        const panelReceptor = document.getElementById('panel-receptor');
+        const viewWaiting = document.getElementById('receptor-waiting');
+        const viewAlarm = document.getElementById('receptor-alarm');
+        const ipText = document.getElementById('display-shared-ip');
+
+        database.ref('sistema_alerta').on('value', (snapshot) => {
+            const data = snapshot.val();
+
+            if (data && data.estado === "PELIGRO") {
+                panelReceptor.classList.add('danger-mode');
+                viewWaiting.style.display = 'none';
+                viewAlarm.style.display = 'flex';
+                ipText.innerText = data.ip_dispositivo;
+            } else {
+                panelReceptor.classList.remove('danger-mode');
+                viewWaiting.style.display = 'flex';
+                viewAlarm.style.display = 'none';
+            }
+        });
+    </script>
+</body>
+</html>
