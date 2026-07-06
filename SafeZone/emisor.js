@@ -20,6 +20,18 @@ const emisorOverlay = document.getElementById('emisor-overlay');
 const touchArea = document.getElementById('touch-multitouch-zone');
 const btnCancelar = document.getElementById('btn-cancelar');
 
+// --- SISTEMA DE VINCULACIÓN ---
+const miIdEmisor = prompt("Ingresá tu ID de Emisor (ej: Juan123):");
+const idReceptorElegido = prompt("Ingresá el ID de tu Receptor (ej: Papa456):");
+
+if (miIdEmisor && idReceptorElegido) {
+    // Registramos la relación en la base de datos
+    database.ref('usuarios/' + miIdEmisor).set({
+        rol: "emisor",
+        receptorAsignado: idReceptorElegido
+    });
+}
+
 // 1. Simulación botón de encendido (4 clics)
 document.getElementById('btn-power-trigger').addEventListener('click', () => {
     clickCount++;
@@ -49,31 +61,65 @@ touchArea.addEventListener('touchend', () => {
     touchArea.innerText = "ZONA MULTITÁCTIL\nApoyá 4 dedos acá por 2s";
 });
 
-// 3. Envío de datos a Firebase
+// 3. Envío de datos a Firebase con Geolocalización vinculada al ID
 function dispararAlertaFirebase() {
+    if (!miIdEmisor) {
+        alert("No configuraste tu ID de emisor. Recargá la página.");
+        return;
+    }
+
     emisorOverlay.style.display = 'flex';
 
-    fetch('https://api.ipify.org?format=json')
-        .then(res => res.json())
-        .then(data => {
-            database.ref('sistema_alerta').set({
-                estado: "PELIGRO",
-                ip_dispositivo: data.ip
-            });
-        })
-        .catch(() => {
-            database.ref('sistema_alerta').set({
-                estado: "PELIGRO",
-                ip_dispositivo: "192.168.1.105 (Modo Local)"
-            });
+    if ("geolocation" in navigator) {
+        const opcionesGeo = {
+            enableHighAccuracy: true, 
+            timeout: 10000,           
+            maximumAge: 0             
+        };
+
+        navigator.geolocation.getCurrentPosition(
+            (posicion) => {
+                // Modificado: Guardamos en 'alertas/MI_ID'
+                database.ref('alertas/' + miIdEmisor).set({
+                    estado: "PELIGRO",
+                    emisorNombre: miIdEmisor,
+                    latitud: posicion.coords.latitude,
+                    longitud: posicion.coords.longitude,
+                    precision: posicion.coords.accuracy
+                });
+            },
+            (error) => {
+                console.error("Error de geolocalización:", error);
+                database.ref('alertas/' + miIdEmisor).set({
+                    estado: "PELIGRO",
+                    emisorNombre: miIdEmisor,
+                    latitud: null,
+                    longitud: null,
+                    error_geo: "Permiso denegado o GPS inaccesible"
+                });
+            },
+            opcionesGeo
+        );
+    } else {
+        database.ref('alertas/' + miIdEmisor).set({
+            estado: "PELIGRO",
+            emisorNombre: miIdEmisor,
+            latitud: null,
+            longitud: null,
+            error_geo: "API no soportada por el navegador"
         });
+    }
 }
 
-// 4. Cancelar Alerta
+// 4. Cancelar Alerta específica
 btnCancelar.addEventListener('click', () => {
     emisorOverlay.style.display = 'none';
-    database.ref('sistema_alerta').set({
-        estado: "NORMAL",
-        ip_dispositivo: ""
-    });
+    if (miIdEmisor) {
+        database.ref('alertas/' + miIdEmisor).set({
+            estado: "NORMAL",
+            latitud: "",
+            longitud: "",
+            precision: ""
+        });
+    }
 });

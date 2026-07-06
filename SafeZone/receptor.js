@@ -16,20 +16,66 @@ const database = firebase.database();
 const panelReceptor = document.getElementById('panel-receptor');
 const viewWaiting = document.getElementById('receptor-waiting');
 const viewAlarm = document.getElementById('receptor-alarm');
-const ipText = document.getElementById('display-shared-ip');
+const coordsText = document.getElementById('display-shared-coords');
+const btnVerMapa = document.getElementById('btn-ver-mapa');
 
-// Recepción de datos en tiempo real desde Firebase
-database.ref('sistema_alerta').on('value', (snapshot) => {
-    const data = snapshot.val();
+// --- SISTEMA DE BUSQUEDA Y ASIGNACIÓN ---
+const miIdReceptor = prompt("Ingresá tu ID de Receptor (ej: Papa456):");
 
-    if (data && data.estado === "PELIGRO") {
-        panelReceptor.classList.add('danger-mode');
-        viewWaiting.style.display = 'none';
-        viewAlarm.style.display = 'flex';
-        ipText.innerText = data.ip_dispositivo;
-    } else {
-        panelReceptor.classList.remove('danger-mode');
-        viewWaiting.style.display = 'flex';
-        viewAlarm.style.display = 'none';
-    }
-});
+if (miIdReceptor) {
+    // Registramos al receptor en la lista global
+    database.ref('usuarios/' + miIdReceptor).set({
+        rol: "receptor"
+    });
+
+    // Escuchamos los cambios en los usuarios para saber quién nos eligió
+    database.ref('usuarios').on('value', (snapshot) => {
+        const usuarios = snapshot.val();
+        let emisorAsignadoId = null;
+
+        for (let idUser in usuarios) {
+            if (usuarios[idUser].rol === "emisor" && usuarios[idUser].receptorAsignado === miIdReceptor) {
+                emisorAsignadoId = idUser;
+                break;
+            }
+        }
+
+        if (emisorAsignadoId) {
+            console.log("Conectado al emisor asignado: " + emisorAsignadoId);
+            iniciarMonitoreoTarget(emisorAsignadoId);
+        }
+    });
+}
+
+// Función dinámica de escucha en tiempo real
+function iniciarMonitoreoTarget(idEmisor) {
+    // Nos desvinculamos de cualquier escucha previa para no acumular funciones
+    database.ref('alertas/' + idEmisor).off();
+
+    // Escuchamos el nodo específico de las alertas de nuestro emisor
+    database.ref('alertas/' + idEmisor).on('value', (snapshot) => {
+        const data = snapshot.val();
+
+        if (data && data.estado === "PELIGRO") {
+            panelReceptor.classList.add('danger-mode');
+            viewWaiting.style.display = 'none';
+            viewAlarm.style.display = 'flex';
+
+            if (data.latitud && data.longitud) {
+                // Mostramos los datos geográficos y quién emite
+                coordsText.innerHTML = `<strong>¡Alerta de ${data.emisorNombre}!</strong><br>Lat: ${data.latitud.toFixed(5)}<br>Lon: ${data.longitud.toFixed(5)}<br><span style="font-size:11px; color:#FCA5A5;">Margen: ±${Math.round(data.precision)}m</span>`;
+                
+                // Generamos la URL corregida hacia Google Maps usando template literals válidos
+                btnVerMapa.href = `https://www.google.com/maps/search/?api=1&query=${data.latitud},${data.longitud}`;
+                btnVerMapa.style.display = 'inline-block';
+            } else {
+                coordsText.innerText = `Ubicación no disponible de ${data.emisorNombre || 'Emisor'}\n(${data.error_geo || 'Error desconocido'})`;
+                btnVerMapa.style.display = 'none';
+            }
+        } else {
+            panelReceptor.classList.remove('danger-mode');
+            viewWaiting.style.display = 'flex';
+            viewAlarm.style.display = 'none';
+        }
+    });
+}
