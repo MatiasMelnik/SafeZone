@@ -20,12 +20,15 @@ const emisorOverlay = document.getElementById('emisor-overlay');
 const touchArea = document.getElementById('touch-multitouch-zone');
 const btnCancelar = document.getElementById('btn-cancelar');
 
-// --- SISTEMA DE VINCULACIÓN ---
-const miIdEmisor = prompt("Ingresá tu ID de Emisor (ej: Juan123):");
-const idReceptorElegido = prompt("Ingresá el ID de tu Receptor (ej: Papa456):");
+// --- LEER ATRIBUTOS DESDE LA URL ---
+const urlParams = new URLSearchParams(window.location.search);
+const miIdEmisor = urlParams.get('id');
+const idReceptorElegido = urlParams.get('receptor');
 
-if (miIdEmisor && idReceptorElegido) {
-    // Registramos la relación en la base de datos
+if (!miIdEmisor || !idReceptorElegido) {
+    alert("Faltan configuraciones de ID. Regresando al inicio.");
+    window.location.href = "index.html";
+} else {
     database.ref('usuarios/' + miIdEmisor).set({
         rol: "emisor",
         receptorAsignado: idReceptorElegido
@@ -61,13 +64,8 @@ touchArea.addEventListener('touchend', () => {
     touchArea.innerText = "ZONA MULTITÁCTIL\nApoyá 4 dedos acá por 2s";
 });
 
-// 3. Envío de datos a Firebase con Geolocalización vinculada al ID
+// 3. Envío de datos a Firebase con Geolocalización
 function dispararAlertaFirebase() {
-    if (!miIdEmisor) {
-        alert("No configuraste tu ID de emisor. Recargá la página.");
-        return;
-    }
-
     emisorOverlay.style.display = 'flex';
 
     if ("geolocation" in navigator) {
@@ -79,7 +77,6 @@ function dispararAlertaFirebase() {
 
         navigator.geolocation.getCurrentPosition(
             (posicion) => {
-                // Modificado: Guardamos en 'alertas/MI_ID'
                 database.ref('alertas/' + miIdEmisor).set({
                     estado: "PELIGRO",
                     emisorNombre: miIdEmisor,
@@ -106,20 +103,17 @@ function dispararAlertaFirebase() {
             emisorNombre: miIdEmisor,
             latitud: null,
             longitud: null,
-            error_geo: "API no soportada por el navegador"
+            error_geo: "API no soportada"
         });
     }
 }
 
-// 4. Cancelar Alerta específica
+// 4. Cancelar Alerta
 btnCancelar.addEventListener('click', () => {
     emisorOverlay.style.display = 'none';
     if (miIdEmisor) {
         database.ref('alertas/' + miIdEmisor).set({
-            estado: "NORMAL",
-            latitud: "",
-            longitud: "",
-            precision: ""
+            estado: "NORMAL"
         });
     }
 });

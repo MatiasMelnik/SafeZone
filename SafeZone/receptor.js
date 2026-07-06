@@ -19,16 +19,18 @@ const viewAlarm = document.getElementById('receptor-alarm');
 const coordsText = document.getElementById('display-shared-coords');
 const btnVerMapa = document.getElementById('btn-ver-mapa');
 
-// --- SISTEMA DE BUSQUEDA Y ASIGNACIÓN ---
-const miIdReceptor = prompt("Ingresá tu ID de Receptor (ej: Papa456):");
+// --- LEER ATRIBUTOS DESDE LA URL ---
+const urlParams = new URLSearchParams(window.location.search);
+const miIdReceptor = urlParams.get('id');
 
-if (miIdReceptor) {
-    // Registramos al receptor en la lista global
+if (!miIdReceptor) {
+    alert("Falta ID de Receptor. Regresando al inicio.");
+    window.location.href = "index.html";
+} else {
     database.ref('usuarios/' + miIdReceptor).set({
         rol: "receptor"
     });
 
-    // Escuchamos los cambios en los usuarios para saber quién nos eligió
     database.ref('usuarios').on('value', (snapshot) => {
         const usuarios = snapshot.val();
         let emisorAsignadoId = null;
@@ -47,12 +49,9 @@ if (miIdReceptor) {
     });
 }
 
-// Función dinámica de escucha en tiempo real
 function iniciarMonitoreoTarget(idEmisor) {
-    // Nos desvinculamos de cualquier escucha previa para no acumular funciones
     database.ref('alertas/' + idEmisor).off();
 
-    // Escuchamos el nodo específico de las alertas de nuestro emisor
     database.ref('alertas/' + idEmisor).on('value', (snapshot) => {
         const data = snapshot.val();
 
@@ -62,14 +61,13 @@ function iniciarMonitoreoTarget(idEmisor) {
             viewAlarm.style.display = 'flex';
 
             if (data.latitud && data.longitud) {
-                // Mostramos los datos geográficos y quién emite
                 coordsText.innerHTML = `<strong>¡Alerta de ${data.emisorNombre}!</strong><br>Lat: ${data.latitud.toFixed(5)}<br>Lon: ${data.longitud.toFixed(5)}<br><span style="font-size:11px; color:#FCA5A5;">Margen: ±${Math.round(data.precision)}m</span>`;
                 
-                // Generamos la URL corregida hacia Google Maps usando template literals válidos
-                btnVerMapa.href = `https://www.google.com/maps/search/?api=1&query=${data.latitud},${data.longitud}`;
+                // CORREGIDO: Se cambiaron comillas y estructura del string template hacia la url oficial de mapas
+                btnVerMapa.href = `https://www.google.com/maps?q=${data.latitud},${data.longitud}`;
                 btnVerMapa.style.display = 'inline-block';
             } else {
-                coordsText.innerText = `Ubicación no disponible de ${data.emisorNombre || 'Emisor'}\n(${data.error_geo || 'Error desconocido'})`;
+                coordsText.innerText = `Ubicación no disponible de ${data.emisorNombre || 'Emisor'}\n(${data.error_geo || 'Error de permisos'})`;
                 btnVerMapa.style.display = 'none';
             }
         } else {
