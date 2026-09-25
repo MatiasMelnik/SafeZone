@@ -22,13 +22,15 @@ const btnVerMapa = document.getElementById('btn-ver-mapa');
 // --- LEER ATRIBUTOS DESDE LA URL ---
 const urlParams = new URLSearchParams(window.location.search);
 const miIdReceptor = urlParams.get('id');
+const miEmailReceptor = urlParams.get('email');
 
 if (!miIdReceptor) {
-    alert("Falta ID de Receptor. Regresando al inicio.");
+    alert("Falta autenticación de Receptor. Regresando al inicio.");
     window.location.href = "index.html";
 } else {
     database.ref('usuarios/' + miIdReceptor).set({
-        rol: "receptor"
+        rol: "receptor",
+        email: miEmailReceptor || ""
     });
 
     database.ref('usuarios').on('value', (snapshot) => {
@@ -36,9 +38,13 @@ if (!miIdReceptor) {
         let emisorAsignadoId = null;
 
         for (let idUser in usuarios) {
-            if (usuarios[idUser].rol === "emisor" && usuarios[idUser].receptorAsignado === miIdReceptor) {
-                emisorAsignadoId = idUser;
-                break;
+            const u = usuarios[idUser];
+            if (u.rol === "emisor") {
+                // Coincidir por UID de Google o por Email del receptor asignado
+                if (u.receptorAsignado === miIdReceptor || (miEmailReceptor && u.receptorAsignado === miEmailReceptor)) {
+                    emisorAsignadoId = idUser;
+                    break;
+                }
             }
         }
 
@@ -62,8 +68,6 @@ function iniciarMonitoreoTarget(idEmisor) {
 
             if (data.latitud && data.longitud) {
                 coordsText.innerHTML = `<strong>¡Alerta de ${data.emisorNombre}!</strong><br>Lat: ${data.latitud.toFixed(5)}<br>Lon: ${data.longitud.toFixed(5)}<br><span style="font-size:11px; color:#FCA5A5;">Margen: ±${Math.round(data.precision)}m</span>`;
-                
-                // CORREGIDO: Se cambiaron comillas y estructura del string template hacia la url oficial de mapas
                 btnVerMapa.href = `https://www.google.com/maps?q=${data.latitud},${data.longitud}`;
                 btnVerMapa.style.display = 'inline-block';
             } else {
